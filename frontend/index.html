@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Amp Pedal Web UI</title>
+  <style>
+    body {
+      font-family: sans-serif;
+      max-width: 600px;
+      margin: 2rem auto;
+    }
+    .field {
+      margin-bottom: 1rem;
+    }
+    label {
+      display: block;
+      margin-bottom: 0.25rem;
+    }
+    input[type="number"] {
+      width: 100%;
+    }
+    button {
+      padding: 0.5rem 1rem;
+      cursor: pointer;
+    }
+    #status {
+      margin-top: 1rem;
+      font-size: 0.9rem;
+    }
+    audio {
+      margin-top: 1rem;
+      width: 100%;
+    }
+  </style>
+</head>
+<body>
+  <h1>Amp Pedal Simulator</h1>
+
+  <div class="field">
+    <label for="file">Input WAV file</label>
+    <input type="file" id="file" accept="audio/wav" />
+  </div>
+
+  <div class="field">
+    <label for="gain">Gain (dB)</label>
+    <input type="number" id="gain" value="20" step="1" />
+  </div>
+
+  <div class="field">
+    <label for="threshold">Threshold</label>
+    <input type="number" id="threshold" value="0.6" step="0.05" />
+  </div>
+
+  <div class="field">
+    <label for="tone">Tone (0 = dark, 1 = bright)</label>
+    <input type="number" id="tone" value="0.5" step="0.1" min="0" max="1" />
+  </div>
+
+  <div class="field">
+    <label for="reverb">Reverb mix (0 = dry, 1 = fully wet)</label>
+    <input type="number" id="reverb" value="0.0" step="0.1" min="0" max="1" />
+  </div>
+
+
+  <button id="processBtn">Process</button>
+
+  <div id="status"></div>
+
+  <audio id="player" controls></audio>
+
+  <script>
+    const processBtn = document.getElementById("processBtn");
+    const statusEl = document.getElementById("status");
+    const player = document.getElementById("player");
+
+    processBtn.addEventListener("click", async () => {
+      const fileInput = document.getElementById("file");
+      const gainInput = document.getElementById("gain");
+      const thresholdInput = document.getElementById("threshold");
+      const toneInput = document.getElementById("tone");
+
+      if (!fileInput.files.length) {
+        statusEl.textContent = "Please choose a WAV file first.";
+        return;
+      }
+
+      const file = fileInput.files[0];
+
+      const normalize = (v) => v.replace(",", ".");
+
+      const gain = normalize(gainInput.value);
+      const threshold = normalize(thresholdInput.value);
+      const tone = normalize(toneInput.value);
+      const reverb = normalize(document.getElementById("reverb").value);
+
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("gain_db", gain);
+      formData.append("threshold", threshold);
+      formData.append("tone", tone);
+      formData.append("reverb_wet", reverb);
+      // reverb_room and reverb_damp use API defaults (0.5 each)
+
+
+      statusEl.textContent = "Processing...";
+      try {
+        const response = await fetch("/overdrive", {
+          method: "POST",
+          body: formData
+        });
+
+        if (!response.ok) {
+          statusEl.textContent = "Error: " + response.status + " " + response.statusText;
+          return;
+        }
+
+        // Get WAV blob from response
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        player.src = url;
+        statusEl.textContent = "Done! Press play to listen.";
+      } catch (err) {
+        console.error(err);
+        statusEl.textContent = "Error: " + err;
+      }
+    });
+  </script>
+</body>
+</html>
