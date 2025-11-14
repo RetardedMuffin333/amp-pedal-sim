@@ -1,52 +1,10 @@
 from pathlib import Path
 import numpy as np
-from scipy.io import wavfile
+
 import matplotlib.pyplot as plt
 import argparse
-
-
-
-def load_wav(path: Path):
-    """Load a WAV file and return (sample_rate, audio_float)."""
-    sr, data = wavfile.read(path)
-
-    # Convert audio to float32 in range [-1, 1]
-    if data.dtype == np.int16:
-        data = data.astype(np.float32) / 32768.0
-    elif data.dtype == np.int32:
-        data = data.astype(np.float32) / 2147483648.0
-    elif data.dtype == np.uint8:
-        data = (data.astype(np.float32) - 128) / 128.0
-    else:
-        data = data.astype(np.float32)
-
-    return sr, data
-
-
-def save_wav(path: Path, sr: int, data: np.ndarray):
-    """Save float32 [-1,1] audio to int16 WAV."""
-    data = np.clip(data, -1.0, 1.0)
-    int_data = (data * 32767.0).astype(np.int16)
-    wavfile.write(path, sr, int_data)
-
-
-def apply_gain(x: np.ndarray, gain_db: float):
-    """Apply gain in decibels."""
-    gain_linear = 10 ** (gain_db / 20.0)
-    return x * gain_linear
-
-
-def soft_clip(x: np.ndarray, threshold: float = 0.6):
-    """Smooth non-linear clipping using tanh."""
-    threshold = max(threshold, 1e-6)
-    return np.tanh(x / threshold)
-
-
-def simple_overdrive(x: np.ndarray, gain_db: float = 20.0, threshold: float = 0.6):
-    """Gain stage -> soft clipper."""
-    y = apply_gain(x, gain_db)
-    y = soft_clip(y, threshold)
-    return y
+from .audio_utils import load_wav, save_wav
+from .pedals import simple_overdrive
 
 def plot_waveforms(x, y, sr, max_seconds=0.05):
     """Plot clean and distorted waveforms (first channel, short segment)."""
@@ -115,7 +73,7 @@ def parse_args():
     parser.add_argument(
         "--input",
         type=str,
-        default="examples/Alesis-Fusion-Clean-Guitar.wav",
+        default="examples/guitar_clean.wav",
         help="Path to input WAV file.",
     )
 
@@ -146,6 +104,13 @@ def parse_args():
         help="Disable plotting (just process audio).",
     )
 
+    parser.add_argument(
+        "--tone",
+        type=float,
+        default=0.5,
+        help="Tone control (0.0 = dark, 0.5 = balanced, 1.0 = bright).",
+    )
+
     return parser.parse_args()
 
 
@@ -165,17 +130,19 @@ def main():
     print(f"Output file: {output_path}")
     print(f"Gain (dB)  : {args.gain_db}")
     print(f"Threshold  : {args.threshold}")
+    print(f"Tone       : {args.tone}")
+
 
     sr, x = load_wav(input_path)
 
     print("Running overdrive...")
     if x.ndim == 1:
-        y = simple_overdrive(x, gain_db=args.gain_db, threshold=args.threshold)
+        y = simple_overdrive(x, gain_db=args.gain_db, threshold=args.threshold, tone=args.tone, sr=sr)
     else:
         y = np.zeros_like(x)
         for ch in range(x.shape[1]):
             y[:, ch] = simple_overdrive(
-                x[:, ch], gain_db=args.gain_db, threshold=args.threshold
+                x[:, ch], gain_db=args.gain_db, threshold=args.threshold, tone=args.tone, sr=sr
             )
 
     if not args.no_plots:
